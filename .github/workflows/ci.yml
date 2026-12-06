@@ -1,27 +1,35 @@
 name: CI
+
 on:
   pull_request:
     branches: [main, master]
   push:
     branches: [main, master]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   test-and-coverage:
     name: test-and-coverage
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     defaults:
       run:
         working-directory: backend
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
+
       - run: npm ci
-      - name: Test with minimum 80% line and function coverage
+
+      - name: Test with minimum 80% coverage
         run: npm run test:coverage
