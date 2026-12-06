@@ -1,0 +1,15 @@
+import express from 'express';
+import { userRoutes } from './routes/userRoutes.js';
+import { transactionRoutes } from './routes/transactionRoutes.js';
+import { summaryRoutes } from './routes/summaryRoutes.js';
+import { logger } from './middleware/logger.js';
+import { errorHandler } from './middleware/errorHandler.js';
+export const app = express();
+app.use(express.json());
+app.use(logger);
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.use('/users', userRoutes);
+app.use('/transactions', transactionRoutes);
+app.use('/summary', summaryRoutes);
+app.use((_req, res) => res.status(404).json({ error: { message: 'Route not found' } }));
+app.use(errorHandler);
