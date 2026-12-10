@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { useTestServer } from './support/server.js';
+const request = useTestServer();
+test('transactions and summaries are isolated by authenticated user', async () => {
+  const body = { type: 'expense', amount: 125, category: 'food', date: '2026-12-10' };
+  assert.equal((await request('/transactions', 'POST', body, null)).status, 401);
+  assert.equal((await request('/summary', 'GET', undefined, null)).status, 401);
+  const a = await request('/transactions', 'POST', { ...body, userId: 'user-b' }, 'user-a');
+  assert.equal(a.status, 201);
+  assert.equal(a.json.data.userId, 'user-a');
+  const id = a.json.data.id;
+  assert.equal((await request('/transactions', 'GET', undefined, 'user-b')).json.data.length, 0);
+  assert.equal((await request(`/transactions/${id}`, 'GET', undefined, 'user-b')).status, 404);
+  assert.equal((await request(`/transactions/${id}`, 'PATCH', { amount: 5 }, 'user-b')).status, 404);
+  assert.equal((await request(`/transactions/${id}`, 'DELETE', undefined, 'user-b')).status, 404);
+  assert.equal((await request('/summary', 'GET', undefined, 'user-b')).json.data.balance, 0);
+  assert.equal((await request('/summary', 'GET', undefined, 'user-a')).json.data.balance, -125);
+  assert.equal((await request('/transactions?startDate=2026-12-11', 'GET', undefined, 'user-a')).json.data.length, 0);
+  assert.equal((await request('/transactions?endDate=2026-12-10', 'GET', undefined, 'user-a')).json.data.length, 1);
+  assert.equal((await request('/transactions?month=invalid', 'GET', undefined, 'user-a')).status, 400);
+  assert.equal((await request(`/transactions/${id}`, 'PATCH', { userId: 'user-b' }, 'user-a')).status, 400);
+  assert.equal((await request(`/transactions/${id}`, 'PATCH', { amount: 200 }, 'user-a')).status, 200);
+  assert.equal((await request('/summary', 'GET', undefined, 'user-a')).json.data.balance, -200);
+  assert.equal((await request(`/transactions/${id}`, 'DELETE', undefined, 'user-a')).status, 204);
+});
