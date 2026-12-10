@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export function useTestServer() {
   let server, base, folder;
   before(async () => {
+    process.env.NODE_ENV = 'test';
     folder = await mkdtemp(join(tmpdir(), 'finedge-test-'));
     process.env.DATA_DIR = folder;
     const { app } = await import('../../src/app.js');
@@ -16,8 +17,10 @@ export function useTestServer() {
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     if (folder) await rm(folder, { recursive: true, force: true });
   });
-  return async function request(path, method = 'GET', body) {
-    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return async function request(path, method = 'GET', body, userId = 'test-user-001') {
+    const headers = { 'content-type': 'application/json' };
+    if (userId) headers['x-test-user-id'] = userId;
+    const res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, json: res.status === 204 ? null : await res.json() };
   };
 }
