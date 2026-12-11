@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { useTestServer } from './support/server.js';
+
 // Each test file uses an isolated HTTP server and temporary JSON data store.
 const request = useTestServer();
 
@@ -11,16 +12,30 @@ async function user(label) {
   assert.equal(registered.status, 201);
   const login = await request('/users/login', 'POST', { email, password: 'longpassword' });
   assert.equal(login.status, 200);
-  return { id: registered.json.data.id, headers: { authorization: `Bearer ${login.json.data.token}` } };
+  return {
+    id: registered.json.data.id,
+    headers: {
+      authorization: `Bearer ${login.json.data.token}`
+    }
+  };
 }
-const transaction = (type, amount, date = '2026-12-12') => ({ type, amount, category: 'food', date });
+function transaction(type, amount, date = '2026-12-12') {
+  return { type, amount, category: 'food', date };
+}
 
 // A user's transaction IDs must be unusable by a different authenticated user.
 test('two users have isolated transactions and summaries across CRUD', async () => {
   const a = await user('owner-a');
   const b = await user('owner-b');
   const empty = (await request('/summary', 'GET', undefined, b.headers)).json.data;
-  assert.deepEqual(empty, { income: 0, expenses: 0, balance: 0, transactionCount: 0, monthlyTrends: [] });
+
+  assert.deepEqual(empty, {
+    income: 0,
+    expenses: 0,
+    balance: 0,
+    transactionCount: 0,
+    monthlyTrends: []
+  });
   const createdA = await request('/transactions', 'POST', transaction('income', 1000), a.headers);
   const createdB = await request('/transactions', 'POST', transaction('expense', 200), b.headers);
   assert.equal(createdA.status, 201);

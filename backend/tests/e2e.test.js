@@ -8,7 +8,9 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root = new URL('../', import.meta.url);
-const transaction = (type, amount, date, category = 'Food') => ({ type, amount, date, category });
+function transaction(type, amount, date, category = 'Food') {
+  return { type, amount, date, category };
+}
 
 // Reserve an available local port for the real backend child process.
 async function freePort() {
@@ -16,8 +18,10 @@ async function freePort() {
   const server = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+
   const port = server.address().port;
   await new Promise(resolve => server.close(resolve));
+
   return port;
 }
 
@@ -26,26 +30,44 @@ async function launch(dataDir) {
   const port = await freePort();
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: root,
-    env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), JWT_SECRET: 'e2e-isolated-secret', JWT_EXPIRES_IN: '1h' },
+    env: {
+      ...process.env,
+      DATA_DIR: dataDir,
+      PORT: String(port),
+      JWT_SECRET: 'e2e-isolated-secret',
+      JWT_EXPIRES_IN: '1h'
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let logs = '';
-  child.stdout.on('data', chunk => { logs += chunk.toString(); });
-  child.stderr.on('data', chunk => { logs += chunk.toString(); });
+  child.stdout.on('data', chunk => {
+    logs += chunk.toString();
+  });
+
+  child.stderr.on('data', chunk => {
+    logs += chunk.toString();
+  });
   const base = `http://127.0.0.1:${port}`;
+
   for (let i = 0; i < 100; i++) {
     if (child.exitCode !== null) {
       throw new Error(`Server exited: ${logs}`);
     }
     try {
-      const response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(500) });
+      const response = await fetch(`${base}/health`, {
+        signal: AbortSignal.timeout(500)
+      });
       if (response.ok) {
         return { child, base };
       }
-    } catch { /* waiting for child to bind */ }
+    } catch {
+      // The process may still be starting and binding its HTTP port.
+    }
+
     await delay(50);
   }
   child.kill();
+
   throw new Error(`Server did not become ready: ${logs}`);
 }
 
@@ -55,7 +77,10 @@ async function stop(child) {
     return;
   }
   child.kill('SIGTERM');
-  await Promise.race([once(child, 'exit'), delay(3000)]);
+  await Promise.race([
+    once(child, 'exit'),
+    delay(3000)
+  ]);
   if (child.exitCode === null) {
     child.kill('SIGKILL');
   }
@@ -65,22 +90,39 @@ async function stop(child) {
 async function api(base, path, method = 'GET', body, token) {
   const response = await fetch(base + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {})
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(5000)
   });
-  return { status: response.status, body: response.status === 204 ? null : await response.json() };
+  return {
+    status: response.status,
+    body: response.status === 204 ? null : await response.json()
+  };
 }
 
 // Exercise public registration and login to obtain a real signed token.
 async function registerAndLogin(base, label) {
   const email = `${label}@example.com`;
-  const registered = await api(base, '/users', 'POST', { name: label, email, password: 'longpassword123' });
+  const registered = await api(base, '/users', 'POST', {
+    name: label,
+    email,
+    password: 'longpassword123'
+  });
   assert.equal(registered.status, 201);
-  const loggedIn = await api(base, '/users/login', 'POST', { email, password: 'longpassword123' });
+  const loggedIn = await api(base, '/users/login', 'POST', {
+    email,
+    password: 'longpassword123'
+  });
   assert.equal(loggedIn.status, 200);
   assert.equal(loggedIn.body.data.user.id, registered.body.data.id);
-  return { id: registered.body.data.id, token: loggedIn.body.data.token, email };
+  return {
+    id: registered.body.data.id,
+    token: loggedIn.body.data.token,
+    email
+  };
 }
 
 test('E2E: registration → login → profile → isolated CRUD → summary → restart persistence', { timeout: 30000 }, async () => {

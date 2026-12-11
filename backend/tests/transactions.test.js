@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { useTestServer } from './support/server.js';
+
 // Each test file uses an isolated HTTP server and temporary JSON data store.
 const request = useTestServer();
 
@@ -18,11 +19,22 @@ async function auth() {
 // Exercise the full create → list → update → delete lifecycle.
 test('transaction CRUD, validation and filtering with JWT', async () => {
   const headers = await auth();
-  const income = await request('/transactions', 'POST', { type: 'income', amount: 1000, category: 'salary', date: '2026-01-01' }, headers);
+  const income = await request('/transactions', 'POST', {
+    type: 'income',
+    amount: 1000,
+    category: 'salary',
+    date: '2026-01-01'
+  }, headers);
   assert.equal(income.status, 201);
   assert.equal(income.json.data.userId !== undefined, true);
-  const expense = await request('/transactions', 'POST', { type: 'expense', amount: 200, category: 'food', date: '2026-01-02' }, headers);
+  const expense = await request('/transactions', 'POST', {
+    type: 'expense',
+    amount: 200,
+    category: 'food',
+    date: '2026-01-02'
+  }, headers);
   assert.equal(expense.status, 201);
+
   const id = expense.json.data.id;
   assert.equal(
     (await request('/transactions?category=food', 'GET', undefined, headers)).json.data.length, 1

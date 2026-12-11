@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { useTestServer } from './support/server.js';
+
 // Each test file uses an isolated HTTP server and temporary JSON data store.
 const request = useTestServer();
 
@@ -12,6 +13,7 @@ test('summary totals, monthly trends and filters for authenticated user', async 
   );
   const login = await request('/users/login', 'POST', { email, password: 'longpassword' });
   const headers = { authorization: `Bearer ${login.json.data.token}` };
+
   for (const row of [
     { type: 'income', amount: 1000, category: 'salary', date: '2026-02-01' },
     { type: 'expense', amount: 300, category: 'food', date: '2026-02-02' },
@@ -20,6 +22,7 @@ test('summary totals, monthly trends and filters for authenticated user', async 
     const response = await request('/transactions', 'POST', row, headers);
     assert.equal(response.status, 201);
   }
+
   const summary = (await request('/summary', 'GET', undefined, headers)).json.data;
   assert.equal(summary.balance, 650);
   assert.equal(summary.monthlyTrends[0].month, '2026-01');
