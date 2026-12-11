@@ -2,6 +2,11 @@ import { listTransactions } from './transactionService.js';
 import { summarize, monthlyTrends } from '../utils/analytics.js';
 
 export async function getSummary(userId, query = {}) {
-  const rows = await listTransactions(userId, query);
-  return { ...summarize(rows), monthlyTrends: monthlyTrends(rows) };
+  // Reuse the user-scoped listing logic so totals cannot include other accounts.
+  const transactions = await listTransactions(userId, query);
+
+  return {
+    ...summarize(transactions),
+    monthlyTrends: monthlyTrends(transactions)
+  };
 }

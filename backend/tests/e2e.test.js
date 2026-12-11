@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const root = new URL('../', import.meta.url);
 const transaction = (type, amount, date, category = 'Food') => ({ type, amount, date, category });
 
+// Reserve an available local port for the real backend child process.
 async function freePort() {
   const { createServer } = await import('node:net');
   const server = createServer();
@@ -20,6 +21,7 @@ async function freePort() {
   return port;
 }
 
+// Boot server.js with a test-only JWT secret and isolated persistent storage.
 async function launch(dataDir) {
   const port = await freePort();
   const child = spawn(process.execPath, ['src/server.js'], {
@@ -32,10 +34,14 @@ async function launch(dataDir) {
   child.stderr.on('data', chunk => { logs += chunk.toString(); });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 100; i++) {
-    if (child.exitCode !== null) throw new Error(`Server exited: ${logs}`);
+    if (child.exitCode !== null) {
+      throw new Error(`Server exited: ${logs}`);
+    }
     try {
       const response = await fetch(`${base}/health`, { signal: AbortSignal.timeout(500) });
-      if (response.ok) return { child, base };
+      if (response.ok) {
+        return { child, base };
+      }
     } catch { /* waiting for child to bind */ }
     await delay(50);
   }
@@ -43,13 +49,19 @@ async function launch(dataDir) {
   throw new Error(`Server did not become ready: ${logs}`);
 }
 
+// Always terminate the child process, even when an assertion fails.
 async function stop(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null) {
+    return;
+  }
   child.kill('SIGTERM');
   await Promise.race([once(child, 'exit'), delay(3000)]);
-  if (child.exitCode === null) child.kill('SIGKILL');
+  if (child.exitCode === null) {
+    child.kill('SIGKILL');
+  }
 }
 
+// Send actual HTTP requests; no route, service, or file-system mocks are used.
 async function api(base, path, method = 'GET', body, token) {
   const response = await fetch(base + path, {
     method,
@@ -60,6 +72,7 @@ async function api(base, path, method = 'GET', body, token) {
   return { status: response.status, body: response.status === 204 ? null : await response.json() };
 }
 
+// Exercise public registration and login to obtain a real signed token.
 async function registerAndLogin(base, label) {
   const email = `${label}@example.com`;
   const registered = await api(base, '/users', 'POST', { name: label, email, password: 'longpassword123' });
@@ -88,23 +101,40 @@ test('E2E: registration → login → profile → isolated CRUD → summary → 
     const income = await api(base, '/transactions', 'POST', transaction('income', 2000, '2026-12-01', 'Salary'), alice.token);
     const expense = await api(base, '/transactions', 'POST', transaction('expense', 300, '2026-12-02'), alice.token);
     const bobExpense = await api(base, '/transactions', 'POST', transaction('expense', 75, '2026-11-30'), bob.token);
-    for (const created of [income, expense, bobExpense]) assert.equal(created.status, 201);
+    for (const created of [income, expense, bobExpense]) {
+      assert.equal(created.status, 201);
+    }
     assert.equal(income.body.data.userId, alice.id);
     assert.equal(bobExpense.body.data.userId, bob.id);
     const id = expense.body.data.id;
     assert.equal((await api(base, '/transactions', 'GET', undefined, alice.token)).body.data.length, 2);
-    assert.equal((await api(base, '/transactions?month=2026-12&type=expense', 'GET', undefined, alice.token)).body.data.length, 1);
+    assert.equal(
+      (await api(base, '/transactions?month=2026-12&type=expense', 'GET', undefined, alice.token)).body.data.length, 1
+    );
     assert.equal((await api(base, `/transactions/${id}`, 'GET', undefined, bob.token)).status, 404);
-    assert.equal((await api(base, `/transactions/${id}`, 'PATCH', { amount: 1 }, bob.token)).status, 404);
+    assert.equal(
+      (await api(base, `/transactions/${id}`, 'PATCH', { amount: 1 }, bob.token)).status, 404
+    );
     assert.equal((await api(base, `/transactions/${id}`, 'DELETE', undefined, bob.token)).status, 404);
-    assert.equal((await api(base, '/transactions', 'POST', { ...transaction('expense', 1, '2026-12-03'), userId: bob.id }, alice.token)).status, 400);
-    assert.equal((await api(base, `/transactions/${id}`, 'PATCH', { userId: bob.id }, alice.token)).status, 400);
-    assert.equal((await api(base, '/summary?month=2026-13', 'GET', undefined, alice.token)).status, 400);
-    assert.equal((await api(base, `/transactions/${id}`, 'PATCH', { amount: 450, note: 'Groceries' }, alice.token)).status, 200);
+    assert.equal(
+      (await api(base, '/transactions', 'POST', { ...transaction('expense', 1, '2026-12-03'), userId: bob.id }, alice.token)).status, 400
+    );
+    assert.equal(
+      (await api(base, `/transactions/${id}`, 'PATCH', { userId: bob.id }, alice.token)).status, 400
+    );
+    assert.equal(
+      (await api(base, '/summary?month=2026-13', 'GET', undefined, alice.token)).status, 400
+    );
+    assert.equal(
+      (await api(base, `/transactions/${id}`, 'PATCH', { amount: 450, note: 'Groceries' }, alice.token)).status, 200
+    );
     assert.equal((await api(base, '/summary', 'GET', undefined, alice.token)).body.data.balance, 1550);
     assert.equal((await api(base, '/summary', 'GET', undefined, bob.token)).body.data.balance, -75);
-    assert.equal((await api(base, '/summary?month=2026-12', 'GET', undefined, bob.token)).body.data.transactionCount, 0);
+    assert.equal(
+      (await api(base, '/summary?month=2026-12', 'GET', undefined, bob.token)).body.data.transactionCount, 0
+    );
 
+    // Verify the file store saved hashed passwords and user-owned transactions.
     const usersOnDisk = JSON.parse(await readFile(join(dataDir, 'users.json'), 'utf8'));
     const transactionsOnDisk = JSON.parse(await readFile(join(dataDir, 'transactions.json'), 'utf8'));
     assert.equal(usersOnDisk.length, 2);
@@ -112,13 +142,16 @@ test('E2E: registration → login → profile → isolated CRUD → summary → 
     assert.ok(usersOnDisk.every(user => typeof user.passwordHash === 'string' && !Object.hasOwn(user, 'password')));
     assert.ok(transactionsOnDisk.every(row => row.userId === alice.id || row.userId === bob.id));
 
+    // Restart with the same data directory to prove persistence across processes.
     await stop(server.child);
     server = await launch(dataDir);
     base = server.base;
     assert.equal((await api(base, '/users/me', 'GET', undefined, alice.token)).body.data.id, alice.id);
     assert.equal((await api(base, '/summary', 'GET', undefined, alice.token)).body.data.balance, 1550);
     assert.equal((await api(base, '/summary', 'GET', undefined, bob.token)).body.data.balance, -75);
-    assert.equal((await api(base, `/transactions/${id}`, 'DELETE', undefined, alice.token)).status, 204);
+    assert.equal(
+      (await api(base, `/transactions/${id}`, 'DELETE', undefined, alice.token)).status, 204
+    );
     assert.equal((await api(base, '/summary', 'GET', undefined, alice.token)).body.data.balance, 2000);
     assert.equal((await api(base, `/transactions/${id}`, 'GET', undefined, alice.token)).status, 404);
     assert.equal((await api(base, '/summary', 'GET', undefined, bob.token)).body.data.balance, -75);

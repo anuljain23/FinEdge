@@ -2,18 +2,30 @@ import { validateTransaction } from './validator.js';
 import { getTransaction } from '../services/transactionService.js';
 import { AppError } from '../utils/errors.js';
 
+const editableFields = ['type', 'amount', 'category', 'date', 'note'];
+
 export async function validatePatch(req, res, next) {
   try {
-    // Verify ownership before reading any transaction fields.
-    const old = await getTransaction(req.user.id, req.params.id);
+    // Check ownership before inspecting the existing transaction.
+    // This intentionally returns 404 for another user's transaction.
+    const existing = await getTransaction(req.user.id, req.params.id);
     const changes = req.body;
-    const allowed = ['type', 'amount', 'category', 'date', 'note'];
-    if (!changes || typeof changes !== 'object' || Array.isArray(changes) ||
-        !Object.keys(changes).length || Object.keys(changes).some(key => !allowed.includes(key))) {
+
+    const invalidBody =
+      !changes ||
+      typeof changes !== 'object' ||
+      Array.isArray(changes) ||
+      Object.keys(changes).length === 0 ||
+      Object.keys(changes).some(field => !editableFields.includes(field));
+
+    if (invalidBody) {
       throw new AppError('Provide valid fields to update', 400);
     }
-    const merged = { ...old, ...changes };
-    validateTransaction({ body: merged }, res, next);
+
+    // PATCH may contain only one field. Merge with the stored record to
+    // validate the complete transaction without changing req.body.
+    const candidate = { ...existing, ...changes };
+    validateTransaction({ body: candidate }, res, next);
   } catch (error) {
     next(error);
   }
