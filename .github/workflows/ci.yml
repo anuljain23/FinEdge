@@ -33,3 +33,5 @@ jobs:
 
       - name: Test with minimum 80% coverage
         run: npm run test:coverage
+      - name: End-to-end backend smoke test
+        run: npm run test:e2e
