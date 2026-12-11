@@ -1,15 +1,32 @@
 import { validateTransaction } from './validator.js';
 import { getTransaction } from '../services/transactionService.js';
+import { AppError } from '../utils/errors.js';
+
+const editableFields = ['type', 'amount', 'category', 'date', 'note'];
+
 export async function validatePatch(req, res, next) {
   try {
-    const old = await getTransaction(req.user.id, req.params.id);
-    const original = req.body;
-    if (!original || Array.isArray(original) || typeof original !== 'object' ||
-        !Object.keys(original).length ||
-        Object.keys(original).some(key => !['type', 'amount', 'category', 'date', 'note'].includes(key))) {
-      return next(new (await import('../utils/errors.js')).AppError('Provide valid fields to update', 400));
+    // Check ownership before inspecting the existing transaction.
+    // This intentionally returns 404 for another user's transaction.
+    const existing = await getTransaction(req.user.id, req.params.id);
+    const changes = req.body;
+
+    const invalidBody =
+      !changes ||
+      typeof changes !== 'object' ||
+      Array.isArray(changes) ||
+      Object.keys(changes).length === 0 ||
+      Object.keys(changes).some(field => !editableFields.includes(field));
+
+    if (invalidBody) {
+      throw new AppError('Provide valid fields to update', 400);
     }
-    req.body = { ...old, ...original };
-    validateTransaction(req, res, error => { req.body = original; next(error); });
-  } catch (error) { next(error); }
+
+    // PATCH may contain only one field. Merge with the stored record to
+    // validate the complete transaction without changing req.body.
+    const candidate = { ...existing, ...changes };
+    validateTransaction({ body: candidate }, res, next);
+  } catch (error) {
+    next(error);
+  }
 }
