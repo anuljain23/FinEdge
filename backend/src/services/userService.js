@@ -1,16 +1,77 @@
-import { randomUUID, scryptSync, randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { config } from '../config.js';
 import { userModel } from '../models/userModel.js';
 import { AppError } from '../utils/errors.js';
+
+// never send the password hash back to the client
+export function toPublicUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    createdAt: user.createdAt
+  };
+}
+
 export async function registerUser({ name, email, password }) {
-  if (!name?.trim() || !email?.includes('@') || typeof password !== 'string' || password.length < 8)
-    throw new AppError('Valid name, email and password (8+ characters) are required', 400);
+  const cleanEmail = email.trim().toLowerCase();
+
+  // hash before taking the file lock, hashing is slow
+  const passwordHash = await bcrypt.hash(password, 10);
+
   return userModel.update((users) => {
-    if (users.some(u => u.email === email.toLowerCase())) throw new AppError('Email already registered', 409);
-    const salt = randomBytes(16).toString('hex');
-    const passwordHash = `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
-    const user = { id: randomUUID(), name: name.trim(), email: email.toLowerCase(), passwordHash, createdAt: new Date().toISOString() };
+    const alreadyExists = users.some(u => u.email === cleanEmail);
+    if (alreadyExists) {
+      throw new AppError('Email already registered', 409);
+    }
+
+    const user = {
+      id: randomUUID(),
+      name: name.trim(),
+      email: cleanEmail,
+      passwordHash,
+      createdAt: new Date().toISOString()
+    };
     users.push(user);
-    const { passwordHash: omitted, ...publicUser } = user;
-    return publicUser;
+
+    return toPublicUser(user);
   });
+}
+
+export async function getUserById(id) {
+  const users = await userModel.list();
+  const user = users.find(u => u.id === id);
+
+  if (!user) {
+    throw new AppError('User not found', 404);
+  }
+
+  return toPublicUser(user);
+}
+
+export async function loginUser({ email, password }) {
+  const cleanEmail = email.trim().toLowerCase();
+  const users = await userModel.list();
+  const user = users.find(u => u.email === cleanEmail);
+
+  // same message for both cases so nobody can guess which emails exist
+  if (!user) {
+    throw new AppError('Invalid email or password', 401);
+  }
+
+  const passwordMatches = await bcrypt.compare(password, user.passwordHash);
+  if (!passwordMatches) {
+    throw new AppError('Invalid email or password', 401);
+  }
+
+  // "sub" holds the user id, the auth middleware reads it back from here
+  // nothing else goes in, anyone holding the token can read what's inside
+  const token = jwt.sign({}, config.jwtSecret, {
+    subject: user.id,
+    expiresIn: config.jwtExpiresIn
+  });
+
+  return { token, user: toPublicUser(user) };
 }
