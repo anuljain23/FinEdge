@@ -92,3 +92,30 @@ test('preferences default, update, persistence and validation', async () => {
   }
   assert.equal((await request('/users/me/preferences', 'PATCH', { currency: 'EUR' })).status, 401);
 });
+
+test('currency preference follows the logged-in user across financial APIs', async () => {
+  const alice = await registerAndLogin('currency-alice@example.com');
+  const bob = await registerAndLogin('currency-bob@example.com');
+
+  const transaction = { type: 'income', amount: 1500, category: 'salary', date: '2026-12-01' };
+  const budget = { month: '2026-12', monthlyGoal: 1000, savingsTarget: 500 };
+
+  assert.equal((await request('/users/me/preferences', 'PATCH', { currency: 'USD' }, alice)).status, 200);
+  assert.equal((await request('/transactions', 'POST', transaction, alice)).json.meta.currency, 'USD');
+  assert.equal((await request('/budgets', 'POST', budget, alice)).json.meta.currency, 'USD');
+
+  for (const path of ['/transactions', '/summary', '/summary/categories', '/summary/trends', '/budgets', '/budgets/2026-12']) {
+    const response = await request(path, 'GET', undefined, alice);
+    assert.equal(response.status, 200);
+    assert.equal(response.json.meta.currency, 'USD', path);
+  }
+
+  const bobSummary = await request('/summary', 'GET', undefined, bob);
+  assert.equal(bobSummary.json.meta.currency, 'INR');
+
+  // Changing display preference must not silently convert stored financial amounts.
+  await request('/users/me/preferences', 'PATCH', { currency: 'EUR' }, alice);
+  const after = await request('/summary', 'GET', undefined, alice);
+  assert.equal(after.json.meta.currency, 'EUR');
+  assert.equal(after.json.data.income, 1500);
+});

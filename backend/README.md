@@ -93,3 +93,17 @@ from clients. Budget amounts are not automatically linked to transactions.
 `PATCH /users/me/preferences` accepts `{ "currency": "USD" }` with
 an authenticated JWT. The currency must be exactly three uppercase letters.
 Existing users without stored preferences receive the default currency.
+
+## Currency preference across financial APIs
+
+The authenticated user's `preferences.currency` is returned in
+`meta.currency` for transaction, budget, summary, category and trend responses.
+Clients should use this metadata to choose currency formatting consistently,
+rather than relying on a global currency setting. The profile endpoint exposes
+the same preference.
+
+**Important:** Currency preference is presentation metadata, not foreign-exchange
+conversion. Changing it does not recalculate or convert existing transaction
+or budget amounts. All stored amounts remain numerically unchanged. Do not
+represent historical amounts as converted values; real multi-currency support
+would require recording denominations and exchange rates separately.
