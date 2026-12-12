@@ -30,6 +30,8 @@ function isValidDate(date) {
   );
 }
 
+// Shared full-record validator used for POST and the merged PATCH view.
+// Amount must be finite and positive; date must represent a real UTC day.
 export function isValidTransactionData(data) {
   return (
     isObject(data) &&
@@ -44,6 +46,8 @@ export function isValidTransactionData(data) {
   );
 }
 
+// POST rejects unknown keys rather than silently accepting userId or id.
+// This prevents clients from forging transaction ownership or timestamps.
 export function validateTransaction(req, _res, next) {
   const data = req.body;
 

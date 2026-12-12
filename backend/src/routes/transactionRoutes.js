@@ -11,8 +11,11 @@ export const transactionRoutes = Router();
 // the service layer, so knowing another user's transaction ID is not enough.
 transactionRoutes.use(authenticate);
 
+// Validate creation input before the controller; IDs and ownership are server-set.
 transactionRoutes.post('/', validateTransaction, controller.create);
+// List filters are validated before the service performs user-scoped filtering.
 transactionRoutes.get('/', validateFilters, controller.list);
+// Individual CRUD operations still check ownership inside the service.
 transactionRoutes.get('/:id', controller.get);
 transactionRoutes.patch('/:id', validatePatch, controller.patch);
 transactionRoutes.delete('/:id', controller.remove);

@@ -5,6 +5,8 @@ import {
   monthlyTrends
 } from '../utils/analytics.js';
 
+// Echo only recognized, supplied filters in the summary response so callers
+// can tell which query constraints produced the displayed totals.
 function appliedFilters(query) {
   const keys = ['type', 'category', 'month', 'from', 'to'];
 
@@ -28,11 +30,14 @@ export async function getSummary(userId, query = {}) {
   };
 }
 
+// Keep the analytics implementation owned by the existing analytics module;
+// this service is responsible for retrieving the correct user's input rows.
 export async function getCategoryBreakdown(userId, query = {}) {
   const transactions = await listTransactions(userId, query);
   return categoryBreakdown(transactions);
 }
 
+// The same scoped query ensures trends cannot include another user's data.
 export async function getMonthlyTrends(userId, query = {}) {
   const transactions = await listTransactions(userId, query);
   return monthlyTrends(transactions);

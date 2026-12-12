@@ -5,6 +5,8 @@ import {
 import { getTransaction } from '../services/transactionService.js';
 import { AppError } from '../utils/errors.js';
 
+// PATCH middleware validates a partial update without requiring every field.
+// The service performs a second ownership check when the write happens.
 export async function validatePatch(req, _res, next) {
   const changes = req.body;
 
@@ -23,6 +25,8 @@ export async function validatePatch(req, _res, next) {
     // A PATCH can update only a subset; validate the combined record without
     // replacing req.body so the service writes only requested changes.
     const existing = await getTransaction(req.user.id, req.params.id);
+    // Validate the full prospective record, but retain only 'changes' for
+    // persistence. Otherwise omitted fields could be unintentionally rewritten.
     const updated = { ...existing, ...changes };
 
     if (!isValidTransactionData(updated)) {

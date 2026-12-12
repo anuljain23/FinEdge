@@ -8,6 +8,9 @@ function belongsToUser(transaction, userId) {
   return transaction.userId === userId;
 }
 
+// Filters are optional and combined with AND. Dates use ISO YYYY-MM-DD,
+// so lexical comparisons preserve chronological ordering for valid values.
+// Category matching is case-insensitive without changing stored labels.
 function matchesFilters(transaction, filters) {
   const category = filters.category?.trim().toLowerCase();
 
@@ -20,6 +23,8 @@ function matchesFilters(transaction, filters) {
   );
 }
 
+// Resolve an ID only within the caller's rows. Never reveal whether a
+// matching record exists for another user (avoid an ownership oracle).
 function findOwnedTransaction(rows, userId, id) {
   const transaction = rows.find(
     (row) => row.id === id && belongsToUser(row, userId)
@@ -33,6 +38,8 @@ function findOwnedTransaction(rows, userId, id) {
   return transaction;
 }
 
+// Create inside the model's serialized update operation so concurrent
+// requests cannot overwrite each other's writes in the JSON store.
 export async function createTransaction(userId, input) {
   return transactionModel.update((rows) => {
     // Whitelist data fields; never accept id, userId or createdAt from clients.
@@ -52,6 +59,8 @@ export async function createTransaction(userId, input) {
   });
 }
 
+// Scope records before applying filters. This same function is reused by
+// summary endpoints to keep all report data isolated per authenticated user.
 export async function listTransactions(userId, filters = {}) {
   const rows = await transactionModel.list();
 
@@ -62,11 +71,14 @@ export async function listTransactions(userId, filters = {}) {
   );
 }
 
+// Read access uses exactly the same ownership rule as update/delete.
 export async function getTransaction(userId, id) {
   const rows = await transactionModel.list();
   return findOwnedTransaction(rows, userId, id);
 }
 
+// Apply only validated, client-editable fields. Ownership must be checked
+// again within the update callback, not just by HTTP validation middleware.
 export async function patchTransaction(userId, id, changes) {
   return transactionModel.update((rows) => {
     // Repeat the ownership check inside the write lock to prevent cross-user
@@ -78,6 +90,7 @@ export async function patchTransaction(userId, id, changes) {
   });
 }
 
+// Delete by both transaction ID and owner ID; a foreign ID is a 404.
 export async function deleteTransaction(userId, id) {
   return transactionModel.update((rows) => {
     const index = rows.findIndex(

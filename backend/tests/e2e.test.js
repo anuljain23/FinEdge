@@ -12,6 +12,7 @@ test('end-to-end: registration, login, transactions, summary and analytics', asy
   assert.equal(health.status, 200);
   assert.equal(health.json.status, 'ok');
 
+  // Registration and login exercise real password hashing and JWT issuance.
   const email = 'journey-' + randomUUID() + '@example.com';
   const password = 'integration-password-123';
   const registration = await request('/users', 'POST', {
@@ -52,6 +53,8 @@ test('end-to-end: registration, login, transactions, summary and analytics', asy
   assert.equal((await request('/transactions')).status, 401);
   assert.equal((await request('/summary')).status, 401);
 
+  // Seed two months of income and expense data to exercise CRUD, filters,
+  // savings rate, category shares, and month-over-month trend calculations.
   const entries = [
     { type: 'income', amount: 3000, category: 'Salary', date: '2026-01-05' },
     { type: 'expense', amount: 400, category: 'Food', date: '2026-01-06' },
@@ -95,6 +98,7 @@ test('end-to-end: registration, login, transactions, summary and analytics', asy
   assert.equal(filtered.status, 200);
   assert.deepEqual(filtered.json.data.map((row) => row.id), [ids[1]]);
 
+  // Assert exact totals so an incorrectly scoped or stale summary fails.
   const summary = await request('/summary', 'GET', undefined, headers);
   assert.equal(summary.status, 200);
   assert.equal(summary.json.data.income, 4000);
@@ -110,6 +114,7 @@ test('end-to-end: registration, login, transactions, summary and analytics', asy
   assert.equal(january.json.data.balance, 2500);
   assert.equal(january.json.data.transactionCount, 2);
 
+  // The category endpoint groups both Food expenses across two months.
   const categories = await request('/summary/categories', 'GET', undefined, headers);
   assert.equal(categories.status, 200);
   assert.deepEqual(
@@ -117,6 +122,7 @@ test('end-to-end: registration, login, transactions, summary and analytics', asy
     { category: 'Food', type: 'expense', total: 700, count: 2, share: 100 }
   );
 
+  // February expenses are 60% below January after the PATCH above.
   const trends = await request('/summary/trends', 'GET', undefined, headers);
   assert.equal(trends.status, 200);
   assert.deepEqual(trends.json.data.map((row) => row.month), ['2026-01', '2026-02']);
