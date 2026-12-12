@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, master]
   push:
-    branches: [main, master, feature/transaction-ownership-and-summary-auth]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
