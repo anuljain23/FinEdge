@@ -9,17 +9,25 @@ export function authenticate(req, _res, next) {
     return next(new AppError('Authentication required', 401));
   }
 
-  const [scheme, token] = header.split(' ');
-  if (scheme.toLowerCase() !== 'bearer' || !token) {
+  // split on any amount of spaces, so "Bearer   abc" still works
+  const parts = header.trim().split(/\s+/);
+  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') {
     return next(new AppError('Authentication required', 401));
   }
 
+  let payload;
   try {
     // only accept HS256, so a token with "alg: none" can't sneak through
-    const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
-    req.user = { id: payload.sub };
-    next();
+    payload = jwt.verify(parts[1], config.jwtSecret, { algorithms: ['HS256'] });
   } catch {
-    next(new AppError('Invalid or expired token', 401));
+    return next(new AppError('Invalid or expired token', 401));
   }
+
+  // our tokens always carry the user id in "sub", without it the token is no use
+  if (typeof payload.sub !== 'string' || !payload.sub) {
+    return next(new AppError('Invalid or expired token', 401));
+  }
+
+  req.user = { id: payload.sub };
+  next();
 }
