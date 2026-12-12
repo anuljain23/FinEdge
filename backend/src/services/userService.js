@@ -67,7 +67,8 @@ export async function loginUser({ email, password }) {
   }
 
   // "sub" holds the user id, the auth middleware reads it back from here
-  const token = jwt.sign({ email: user.email }, config.jwtSecret, {
+  // nothing else goes in, anyone holding the token can read what's inside
+  const token = jwt.sign({}, config.jwtSecret, {
     subject: user.id,
     expiresIn: config.jwtExpiresIn
   });

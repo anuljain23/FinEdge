@@ -40,7 +40,7 @@ export function validateTransaction(req, _res, next) {
 }
 
 export function validateRegister(req, _res, next) {
-  const message = 'Valid name, email and password (8+ characters) are required';
+  const message = 'Valid name, email and password (8 to 72 characters) are required';
 
   // no body at all, or something that isn't an object
   if (!req.body || typeof req.body !== 'object') {
@@ -58,6 +58,11 @@ export function validateRegister(req, _res, next) {
   }
 
   if (typeof password !== 'string' || password.length < 8) {
+    return next(new AppError(message, 400));
+  }
+
+  // bcrypt only uses the first 72 bytes, anything after that would be ignored
+  if (Buffer.byteLength(password) > 72) {
     return next(new AppError(message, 400));
   }
 
