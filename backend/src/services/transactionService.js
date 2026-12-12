@@ -28,18 +28,23 @@ export async function createTransaction(userId, input) {
 
 export async function listTransactions(userId, filters = {}) {
   const rows = await transactionModel.list();
-
-  // Check ownership first. Legacy records without userId are not exposed.
-  return rows.filter(row => {
-    if (row.userId !== userId) {
-      return false;
-    }
-
-    const matchesType = !filters.type || row.type === filters.type;
-    const matchesCategory = !filters.category || row.category === filters.category;
-    const matchesMonth = !filters.month || row.date.startsWith(filters.month);
-
-    return matchesType && matchesCategory && matchesMonth;
+  const category = filters.category?.trim().toLowerCase();
+  return rows.filter(row => (!filters.type || row.type === filters.type) &&
+    (!category || row.category.toLowerCase() === category) &&
+    (!filters.month || row.date.startsWith(filters.month)) &&
+    (!filters.from || row.date >= filters.from) &&
+    (!filters.to || row.date <= filters.to));
+}
+export async function getTransaction(id) {
+  const row = (await transactionModel.list()).find(row => row.id === id);
+  if (!row) throw new AppError('Transaction not found', 404);
+  return row;
+}
+export async function patchTransaction(id, changes) {
+  return transactionModel.update(rows => {
+    const row = rows.find(row => row.id === id);
+    if (!row) throw new AppError('Transaction not found', 404);
+    Object.assign(row, changes); return row;
   });
 }
 

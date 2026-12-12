@@ -1,12 +1,26 @@
 import { listTransactions } from './transactionService.js';
-import { summarize, monthlyTrends } from '../utils/analytics.js';
+import { summarize, categoryBreakdown, monthlyTrends } from '../utils/analytics.js';
 
-export async function getSummary(userId, query = {}) {
-  // Reuse the user-scoped listing logic so totals cannot include other accounts.
-  const transactions = await listTransactions(userId, query);
 
+function appliedFilters(query) {
+  const keys = ['type', 'category', 'month', 'from', 'to'];
+  return Object.fromEntries(keys.filter(key => query[key]).map(key => [key, query[key]]));
+}
+
+export async function getSummary(query = {}) {
+  const rows = await listTransactions(query);
   return {
-    ...summarize(transactions),
-    monthlyTrends: monthlyTrends(transactions)
+    filters: appliedFilters(query),
+    ...summarize(rows),
+    categoryBreakdown: categoryBreakdown(rows),
+    monthlyTrends: monthlyTrends(rows)
   };
+}
+
+export async function getCategoryBreakdown(query = {}) {
+  return categoryBreakdown(await listTransactions(query));
+}
+
+export async function getMonthlyTrends(query = {}) {
+  return monthlyTrends(await listTransactions(query));
 }
