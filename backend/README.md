@@ -66,3 +66,65 @@ foreign-ID access, ownership forgery, and legacy unowned data.
 
 A Postman collection is available in `postman/FinEdge.postman_collection.json`.
 Older collection requests may need the JWT header added before use.
+
+## Monthly budgets (mandatory Budget entity)
+
+Budget records are owned by the authenticated user and persisted in `data/budgets.json`.
+A user may have one budget per month. Each record stores `monthlyGoal` and
+`savingsTarget` as non-negative numeric amounts.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/budgets` | Create a monthly budget (201, or 409 for duplicates) |
+| GET | `/budgets` | List the authenticated user's budgets |
+| GET | `/budgets/:month` | Read a budget by YYYY-MM (404 if missing/foreign) |
+| PUT | `/budgets/:month` | Replace goal and savings target for an existing month |
+
+Example create or update body:
+```json
+{ "month": "2026-12", "monthlyGoal": 40000, "savingsTarget": 10000 }
+```
+All routes require `Authorization: Bearer <JWT>`. User IDs are never accepted
+from clients. Budget amounts are not automatically linked to transactions.
+
+## User preferences
+
+`GET /users/me` now returns `preferences.currency` (default `INR`).
+`PATCH /users/me/preferences` accepts `{ "currency": "USD" }` with
+an authenticated JWT. The currency must be exactly three uppercase letters.
+Existing users without stored preferences receive the default currency.
+
+## Currency preference across financial APIs
+
+The authenticated user's `preferences.currency` is returned in
+`meta.currency` for transaction, budget, summary, category and trend responses.
+Clients should use this metadata to choose currency formatting consistently,
+rather than relying on a global currency setting. The profile endpoint exposes
+the same preference.
+
+**Important:** Currency preference is presentation metadata, not foreign-exchange
+conversion. Changing it does not recalculate or convert existing transaction
+or budget amounts. All stored amounts remain numerically unchanged. Do not
+represent historical amounts as converted values; real multi-currency support
+would require recording denominations and exchange rates separately.
+
+## Budgets and preferences in reporting
+
+The existing `/summary` totals and category breakdown are preserved.
+Summary responses also include the authenticated user's `currency`,
+a `budget` object for an unfiltered `?month=YYYY-MM` request, and a
+`budgetOverview` array for an unfiltered overall summary. Monthly trends
+include a `budget` object (or `null`) for each reported month.
+
+`monthlyGoal` is interpreted as the **maximum monthly expenses**.
+`remainingBudget = monthlyGoal - expenses`, and
+`actualSavings = income - expenses`. Budget progress includes
+`budgetUsedPercent`, `overBudget`, `savingsRemaining`, and
+`savingsTargetMet`. Months without transactions count as zero activity.
+Filtered monthly summaries omit budget progress to avoid comparing a
+partial month's transactions against a full-month target. Filtered trends
+still compare budgets against **complete** monthly totals.
+
+Currency preference applies to response metadata and reporting context.
+It does not perform exchange-rate conversion; all amounts retain their
+original stored numeric values.

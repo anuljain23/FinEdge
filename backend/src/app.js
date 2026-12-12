@@ -1,4 +1,5 @@
 import express from 'express';
+import { budgetRoutes } from './routes/budgetRoutes.js';
 import { userRoutes } from './routes/userRoutes.js';
 import { transactionRoutes } from './routes/transactionRoutes.js';
 import { summaryRoutes } from './routes/summaryRoutes.js';
@@ -12,5 +13,6 @@ app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/users', userRoutes);
 app.use('/transactions', transactionRoutes);
 app.use('/summary', summaryRoutes);
+app.use('/budgets', budgetRoutes);
 app.use(notFound);
 app.use(errorHandler);
