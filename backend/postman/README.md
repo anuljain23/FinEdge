@@ -1,11 +1,15 @@
 # FinEdge Postman collection
 
-Import `FinEdge.postman_collection.json` into Postman and start the backend at `http://localhost:3000` (or change `baseUrl`).
+Import `FinEdge.postman_collection.json` into Postman, start the backend at `http://localhost:3000`, and adjust the `baseUrl` collection variable if necessary.
 
-Run the folders **in order** using the Collection Runner: Health → Users → Transactions → Analytics & Reporting → Authentication & Ownership → Cleanup. Use an **empty backend data directory** for the exact analytics assertions.
+Run folders **in order**: **Health → Users → Transactions → Budgets → Analytics & Reporting → Authentication & Ownership → Cleanup**.
 
-The Users folder registers an example user, saves `userEmail` and `userId`, logs in, and stores the JWT as `authToken`. Transaction, reporting, and cleanup requests automatically send `Authorization: Bearer {{authToken}}`. The ownership folder creates a second user and stores a separate `secondToken` for cross-user isolation tests.
+Use a **fresh backend data directory** for deterministic analytics totals and budget assertions. The Users folder registers and logs in a test user, saves the JWT as `authToken`, and changes that user's currency preference from INR to USD. Transactions and budgets use the authenticated account. The ownership folder creates a second user and stores `secondToken` to verify account isolation.
 
-The collection covers all 12 distinct API routes, transaction filtering, analytics, missing/invalid JWTs, rejected ownership spoofing, and second-user isolation. Only generated example accounts and fictional transaction amounts are used. Do not commit real access tokens or production financial data.
+The collection now covers the routes present on `main`, including `PATCH /users/me/preferences`, `POST /budgets`, `GET /budgets`, `GET /budgets/:month`, and `PUT /budgets/:month`. Tests check invalid inputs, duplicate budgets, missing budgets, ownership, preferred currency in financial responses, budget progress, and monthly trends.
 
-The collection runner creates temporary sample transactions and deletes them in Cleanup. It does not remove the sample users. Re-run with a fresh data directory to keep expected summary totals deterministic.
+The Cleanup folder deletes generated transactions, but **does not delete the generated users or budgets**, since the backend does not expose delete endpoints for them. Use a new data directory for another exact-value run.
+
+Only synthetic user accounts and fictional financial amounts are used. Do not commit actual tokens or personal financial data.
+
+**Scope:** This branch updates the Postman collection against the latest `main` API. The separate Bonus D middleware branch is not part of `main` and is therefore not included here.
