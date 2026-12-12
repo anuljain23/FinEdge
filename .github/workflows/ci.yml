@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, master, feature/budgets-and-user-preferences]
+    branches: [main, master]
   push:
     branches: [main, master]
   workflow_dispatch:
