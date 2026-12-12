@@ -10,8 +10,12 @@ export async function createTransaction(input) {
 }
 export async function listTransactions(filters = {}) {
   const rows = await transactionModel.list();
-  return rows.filter(row => (!filters.type || row.type === filters.type) && (!filters.category || row.category === filters.category) &&
-    (!filters.month || row.date.startsWith(filters.month)));
+  const category = filters.category?.trim().toLowerCase();
+  return rows.filter(row => (!filters.type || row.type === filters.type) &&
+    (!category || row.category.toLowerCase() === category) &&
+    (!filters.month || row.date.startsWith(filters.month)) &&
+    (!filters.from || row.date >= filters.from) &&
+    (!filters.to || row.date <= filters.to));
 }
 export async function getTransaction(id) {
   const row = (await transactionModel.list()).find(row => row.id === id);
