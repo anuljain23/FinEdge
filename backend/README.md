@@ -107,3 +107,24 @@ conversion. Changing it does not recalculate or convert existing transaction
 or budget amounts. All stored amounts remain numerically unchanged. Do not
 represent historical amounts as converted values; real multi-currency support
 would require recording denominations and exchange rates separately.
+
+## Budgets and preferences in reporting
+
+The existing `/summary` totals and category breakdown are preserved.
+Summary responses also include the authenticated user's `currency`,
+a `budget` object for an unfiltered `?month=YYYY-MM` request, and a
+`budgetOverview` array for an unfiltered overall summary. Monthly trends
+include a `budget` object (or `null`) for each reported month.
+
+`monthlyGoal` is interpreted as the **maximum monthly expenses**.
+`remainingBudget = monthlyGoal - expenses`, and
+`actualSavings = income - expenses`. Budget progress includes
+`budgetUsedPercent`, `overBudget`, `savingsRemaining`, and
+`savingsTargetMet`. Months without transactions count as zero activity.
+Filtered monthly summaries omit budget progress to avoid comparing a
+partial month's transactions against a full-month target. Filtered trends
+still compare budgets against **complete** monthly totals.
+
+Currency preference applies to response metadata and reporting context.
+It does not perform exchange-rate conversion; all amounts retain their
+original stored numeric values.

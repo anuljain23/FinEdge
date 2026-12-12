@@ -119,3 +119,45 @@ test('currency preference follows the logged-in user across financial APIs', asy
   assert.equal(after.json.meta.currency, 'EUR');
   assert.equal(after.json.data.income, 1500);
 });
+
+test('summary and analytics integrate budget targets and preferred currency', async () => {
+  const alice = await registerAndLogin('report-alice@example.com');
+  const bob = await registerAndLogin('report-bob@example.com');
+
+  await request('/users/me/preferences', 'PATCH', { currency: 'USD' }, alice);
+  await request('/budgets', 'POST', {
+    month: '2026-12', monthlyGoal: 1000, savingsTarget: 400
+  }, alice);
+
+  await request('/transactions', 'POST', {
+    type: 'income', amount: 1500, category: 'salary', date: '2026-12-01'
+  }, alice);
+  await request('/transactions', 'POST', {
+    type: 'expense', amount: 700, category: 'food', date: '2026-12-02'
+  }, alice);
+
+  const monthly = await request('/summary?month=2026-12', 'GET', undefined, alice);
+  assert.equal(monthly.status, 200);
+  assert.equal(monthly.json.data.currency, 'USD');
+  assert.equal(monthly.json.meta.currency, 'USD');
+  assert.equal(monthly.json.data.budget.remainingBudget, 300);
+  assert.equal(monthly.json.data.budget.actualSavings, 800);
+  assert.equal(monthly.json.data.budget.savingsTargetMet, true);
+
+  const overview = await request('/summary', 'GET', undefined, alice);
+  assert.equal(overview.json.data.budgetOverview.length, 1);
+  assert.equal(overview.json.data.budgetOverview[0].budgetUsedPercent, 70);
+
+  const trends = await request('/summary/trends', 'GET', undefined, alice);
+  assert.equal(trends.json.data[0].budget.remainingBudget, 300);
+
+  const filtered = await request('/summary?month=2026-12&type=income', 'GET', undefined, alice);
+  assert.equal(filtered.json.data.budget, null);
+  const filteredTrends = await request('/summary/trends?type=income', 'GET', undefined, alice);
+  assert.equal(filteredTrends.json.data[0].budget.remainingBudget, 300);
+
+  const other = await request('/summary', 'GET', undefined, bob);
+  assert.equal(other.json.data.currency, 'INR');
+  assert.deepEqual(other.json.data.budgetOverview, []);
+  assert.equal(other.json.data.transactionCount, 0);
+});
