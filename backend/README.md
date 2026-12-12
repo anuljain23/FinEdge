@@ -128,3 +128,24 @@ still compare budgets against **complete** monthly totals.
 Currency preference applies to response metadata and reporting context.
 It does not perform exchange-rate conversion; all amounts retain their
 original stored numeric values.
+
+## Bonus D: Advanced middleware
+
+- **Rate limiting:** in-memory, per-IP fixed window; defaults to 1,000
+  requests per 60 seconds. Exceeding the limit returns HTTP 429 with
+  `Retry-After` and `RateLimit-*` headers. Configure with
+  `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MS`.
+- **CORS:** configure a comma-separated allowlist in `CORS_ORIGINS`.
+  Allowed preflight requests return 204; unknown preflights return 403.
+  Non-browser clients are not restricted by CORS and still require JWT.
+- **Request logging:** existing middleware logs method, path, status,
+  and duration for all requests.
+- **Summary TTL cache:** `GET /summary` responses are cached for 30 seconds
+  by authenticated user and normalized query parameters, after authentication
+  and validation. `X-Cache: MISS|HIT|BYPASS` indicates cache behavior.
+  Successful transaction, budget, and preference writes invalidate only the
+  authenticated user's cached summaries. Configure `SUMMARY_CACHE_TTL_MS`
+  (0 disables caching). Other summary endpoints are not cached.
+
+The rate limiter and cache are local to one Node process. Multi-instance
+deployments need a shared store (for example Redis) for consistent behavior.

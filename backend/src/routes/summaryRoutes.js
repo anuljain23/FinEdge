@@ -3,15 +3,15 @@ import { summary, categories, trends } from '../controllers/summaryController.js
 import { authenticate } from '../middleware/auth.js';
 import { validateFilters } from '../middleware/validateFilters.js';
 
-export const summaryRoutes = Router();
+// Cache only the overall summary endpoint, after authorization and validation.
+export function summaryRoutes(summaryCache) {
+  const router = Router();
 
-// Authentication runs before filters: anonymous callers never see reports.
-summaryRoutes.use(authenticate);
-// Reuse the same query validation for totals, categories, and trends.
-summaryRoutes.use(validateFilters);
+  router.use(authenticate);
+  router.use(validateFilters);
+  router.get('/', summaryCache, summary);
+  router.get('/categories', categories);
+  router.get('/trends', trends);
 
-// Overall financial summary, including the existing analytics breakdowns.
-summaryRoutes.get('/', summary);
-// Standalone category and monthly-trend endpoints share the user filter.
-summaryRoutes.get('/categories', categories);
-summaryRoutes.get('/trends', trends);
+  return router;
+}
