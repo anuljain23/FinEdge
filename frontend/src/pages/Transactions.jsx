@@ -1,0 +1,36 @@
+import {useState} from 'react';
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
+import {Pencil,Trash2,ArrowUpRight,ArrowDownLeft,X,Search} from 'lucide-react';
+import {api} from '../lib/api';
+import {money,dateLabel,today} from '../lib/format';
+import {useAuth} from '../auth/AuthContext';
+import {AddButton,Card,Empty,Failed,Loading,PageHeader} from '../components/UI';
+
+const defaultForm=()=>({type:'expense',amount:'',category:'',date:today(),note:''});
+const invalidate=client=>Promise.all(['transactions','summary','categories','trends'].map(key=>client.invalidateQueries({queryKey:[key]})));
+export function TransactionDialog({record,onClose}){
+  const client=useQueryClient();
+  const [form,setForm]=useState(record?{type:record.type,amount:String(record.amount),category:record.category,date:record.date,note:record.note||''}:defaultForm);
+  const mutation=useMutation({mutationFn:body=>record?api.editTransaction(record.id,body):api.createTransaction(body),onSuccess:async()=>{await invalidate(client);onClose();}});
+  const change=(name,value)=>setForm(prev=>({...prev,[name]:value}));
+  function submit(event){
+    event.preventDefault();
+    const amount=Number(form.amount);
+    if(!Number.isFinite(amount)||amount<=0||!form.category.trim())return;
+    mutation.mutate({type:form.type,amount,category:form.category.trim(),date:form.date,note:form.note});
+  }
+  return <div className="backdrop" onMouseDown={e=>{if(e.currentTarget===e.target)onClose();}}><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="transaction-title"><header className="dialog-header"><div><p className="eyebrow">YOUR MONEY</p><h2 id="transaction-title">{record?'Edit transaction':'New transaction'}</h2></div><button className="icon-btn" aria-label="Close dialog" onClick={onClose}><X/></button></header><form className="form" onSubmit={submit}><fieldset><legend>Transaction type</legend><div className="segmented">{['expense','income'].map(type=><button type="button" key={type} className={type===form.type?'selected':''} onClick={()=>change('type',type)}>{type[0].toUpperCase()+type.slice(1)}</button>)}</div></fieldset><label>Amount<input required type="number" min="0.01" step="0.01" placeholder="0.00" value={form.amount} onChange={e=>change('amount',e.target.value)}/></label><label>Category<input required list="categories" placeholder={form.type==='expense'?'e.g. Groceries':'e.g. Salary'} value={form.category} onChange={e=>change('category',e.target.value)}/><datalist id="categories">{(form.type==='expense'?['Food','Transport','Rent','Bills','Shopping','Healthcare','Entertainment','Other']:['Salary','Freelance','Investments','Other']).map(c=><option key={c} value={c}/>)}</datalist></label><label>Date<input required type="date" value={form.date} onChange={e=>change('date',e.target.value)}/></label><label>Note (optional)<textarea rows="3" placeholder="What was this for?" value={form.note} onChange={e=>change('note',e.target.value)}/></label>{mutation.error&&<p role="alert" className="error">{mutation.error.message}</p>}<div className="dialog-actions"><button type="button" className="btn secondary" onClick={onClose}>Cancel</button><button disabled={mutation.isPending} className="btn primary">{mutation.isPending?'Saving…':record?'Save changes':'Add transaction'}</button></div></form></section></div>;
+}
+export function TransactionTable({rows,currency,limit}){
+  const client=useQueryClient(),[editing,setEditing]=useState(null),[deleting,setDeleting]=useState(null);
+  const remove=useMutation({mutationFn:api.deleteTransaction,onSuccess:async()=>{setDeleting(null);await invalidate(client);}});
+  const sorted=[...rows].sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).slice(0,limit||undefined);
+  if(!sorted.length)return <Empty title="No transactions found" description="Add a transaction or adjust your filters to see activity."/>;
+  return <><div className="table-scroll"><table><thead><tr><th>Transaction</th><th>Category</th><th>Date</th><th>Type</th><th className="right">Amount</th><th className="right">Actions</th></tr></thead><tbody>{sorted.map(item=><tr key={item.id}><td><div className="transaction-title"><span className={'transaction-icon '+item.type}>{item.type==='income'?<ArrowDownLeft size={18}/>:<ArrowUpRight size={18}/>}</span><span><strong>{item.note||item.category}</strong><small>{item.note?item.category:'Recorded transaction'}</small></span></div></td><td>{item.category}</td><td>{dateLabel(item.date)}</td><td><span className={'tag '+item.type}>{item.type}</span></td><td className={'right amount '+item.type}>{item.type==='income'?'+':'−'}{money(item.amount,currency)}</td><td className="right"><button className="icon-btn" aria-label={'Edit '+item.category} onClick={()=>setEditing(item)}><Pencil size={16}/></button><button className="icon-btn danger-text" aria-label={'Delete '+item.category} onClick={()=>setDeleting(item.id)}><Trash2 size={16}/></button></td></tr>)}</tbody></table></div>{editing&&<TransactionDialog record={editing} onClose={()=>setEditing(null)}/>} {deleting&&<div className="backdrop"><div role="alertdialog" aria-modal="true" aria-labelledby="delete-heading" className="dialog confirm"><h2 id="delete-heading">Delete this transaction?</h2><p className="muted">This action cannot be undone.</p>{remove.error&&<p className="error">{remove.error.message}</p>}<div className="dialog-actions"><button className="btn secondary" onClick={()=>setDeleting(null)}>Cancel</button><button className="btn danger" disabled={remove.isPending} onClick={()=>remove.mutate(deleting)}>{remove.isPending?'Deleting…':'Delete transaction'}</button></div></div></div>}</>;
+}
+export default function Transactions(){
+  const {user}=useAuth(),[filters,setFilters]=useState({}),[adding,setAdding]=useState(false);
+  const query=useQuery({queryKey:['transactions',filters],queryFn:()=>api.transactions(filters)});
+  const currency=query.data?.meta?.currency||user?.preferences?.currency||'INR';
+  return <><PageHeader eyebrow="MONEY IN & OUT" title="Transactions" description="Keep a clear record of every financial move." action={<AddButton onClick={()=>setAdding(true)}/>}/><Card title="All transactions" description={query.data?.data?.length+' transactions in this view'}><div className="filters"><div className="search-box"><Search size={17}/><input aria-label="Filter by category" placeholder="Search category…" value={filters.category||''} onChange={e=>setFilters(x=>({...x,category:e.target.value}))}/></div><select aria-label="Filter by type" value={filters.type||''} onChange={e=>setFilters(x=>({...x,type:e.target.value}))}><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option></select><input aria-label="Filter by month" type="month" value={filters.month||''} onChange={e=>setFilters(x=>({...x,month:e.target.value}))}/><button className="btn ghost" onClick={()=>setFilters({})}>Clear filters</button></div>{query.isPending?<Loading/>:query.isError?<Failed error={query.error} retry={()=>query.refetch()}/>:<TransactionTable rows={query.data.data} currency={currency}/>}</Card>{adding&&<TransactionDialog onClose={()=>setAdding(false)}/>}</>;
+}

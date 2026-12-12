@@ -1,0 +1,8 @@
+import {AlertCircle,Inbox,LoaderCircle,Plus} from 'lucide-react';
+export function PageHeader({eyebrow,title,description,action}){return <header className="page-header"><div>{eyebrow&&<p className="eyebrow">{eyebrow}</p>}<h1>{title}</h1>{description&&<p className="muted">{description}</p>}</div>{action}</header>;}
+export function Card({title,description,action,children,className=''}){return <section className={'card '+className}><header className="card-head"><div>{title&&<h2>{title}</h2>}{description&&<p className="muted">{description}</p>}</div>{action}</header>{children}</section>;}
+export function Loading(){return <div className="state"><LoaderCircle className="spin"/>Loading your data…</div>;}
+export function Failed({error,retry}){return <div role="alert" className="state"><AlertCircle/><strong>Could not load data</strong><span>{error?.message||'Something went wrong'}</span>{retry&&<button className="btn secondary" onClick={retry}>Retry</button>}</div>;}
+export function Empty({title,description,action}){return <div className="empty"><div className="empty-icon"><Inbox/></div><strong>{title}</strong><p className="muted">{description}</p>{action}</div>;}
+export function AddButton({onClick,label='Add transaction'}){return <button className="btn primary" onClick={onClick}><Plus size={17}/>{label}</button>;}
+export function Metric({title,value,icon,tone='',footer}){return <div className="metric"><div className="metric-header"><span>{title}</span><div className={'metric-icon '+tone}>{icon}</div></div><strong>{value}</strong><p>{footer||'Across your selected period'}</p></div>;}
