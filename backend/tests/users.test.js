@@ -110,3 +110,21 @@ test('me gives 404 when the token user no longer exists', async () => {
   const res = await request('/users/me', 'GET', undefined, { authorization: `Bearer ${token}` });
   assert.equal(res.status, 404);
 });
+
+// the token only needs the user id, the email shouldn't be readable inside it
+test('login token carries only the user id', async () => {
+  await request('/users', 'POST', { name: 'Tok', email: 'tok@example.com', password: 'longpassword' });
+  const loginRes = await request('/users/login', 'POST', { email: 'tok@example.com', password: 'longpassword' });
+  const { token, user } = loginRes.json.data;
+
+  const payload = jwt.decode(token);
+  assert.equal(payload.sub, user.id);
+  assert.equal(payload.email, undefined);
+});
+
+// bcrypt only looks at the first 72 bytes, so longer passwords are refused
+test('register rejects passwords longer than 72 characters', async () => {
+  const res = await request('/users', 'POST', { name: 'Long', email: 'long@example.com', password: 'a'.repeat(73) });
+
+  assert.equal(res.status, 400);
+});

@@ -1,9 +1,9 @@
 import { app } from './app.js';
-import { config } from './config.js';
+import { config, isWeakSecret } from './config.js';
 
-// no secret means no tokens can be signed, so stop right away
-if (!config.jwtSecret) {
-  console.error('JWT_SECRET is missing in .env');
+// without a proper secret anyone could make their own tokens, so stop right away
+if (isWeakSecret(config.jwtSecret)) {
+  console.error('JWT_SECRET is missing or too weak, set a long random value in .env');
   process.exit(1);
 }
 

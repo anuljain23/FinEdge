@@ -72,3 +72,38 @@ test('rejects alg none token', () => {
 
   assert.equal(error.status, 401);
 });
+
+// two spaces after Bearer is easy to type by hand, it should still work
+test('accepts extra spaces between Bearer and the token', () => {
+  const token = jwt.sign({}, 'test-secret', { subject: 'user-1', expiresIn: '1h' });
+
+  const { req, error } = run(`Bearer   ${token}`);
+
+  assert.equal(error, undefined);
+  assert.equal(req.user.id, 'user-1');
+});
+
+// "Bearer <token> junk" is not a valid header
+test('rejects extra parts after the token', () => {
+  const token = jwt.sign({}, 'test-secret', { subject: 'user-1', expiresIn: '1h' });
+
+  const { error } = run(`Bearer ${token} junk`);
+
+  assert.equal(error.status, 401);
+});
+
+// just the word Bearer with no token
+test('rejects Bearer with no token', () => {
+  const { error } = run('Bearer');
+
+  assert.equal(error.status, 401);
+});
+
+// a correctly signed token without a user id is useless, so it's a 401
+test('rejects token without a user id', () => {
+  const noSub = jwt.sign({}, 'test-secret', { expiresIn: '1h' });
+  const stringPayload = jwt.sign('hello', 'test-secret');
+
+  assert.equal(run(`Bearer ${noSub}`).error.message, 'Invalid or expired token');
+  assert.equal(run(`Bearer ${stringPayload}`).error.status, 401);
+});
