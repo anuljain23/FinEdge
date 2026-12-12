@@ -2,38 +2,62 @@ import { AppError } from '../utils/errors.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// checks the date is YYYY-MM-DD and is a real day (so 2026-02-30 fails)
+// Fields that clients are allowed to create or update. In particular, id and
+// userId are intentionally missing: the server controls identity and ownership.
+export const transactionFields = [
+  'type',
+  'amount',
+  'category',
+  'date',
+  'note'
+];
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Check for a real calendar day rather than accepting normalized invalid dates.
 function isValidDate(date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return false;
   }
 
-  const parsed = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
+  const parsed = new Date(date + 'T00:00:00Z');
 
-  return parsed.toISOString().slice(0, 10) === date;
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
+}
+
+export function isValidTransactionData(data) {
+  return (
+    isObject(data) &&
+    (data.type === 'income' || data.type === 'expense') &&
+    typeof data.amount === 'number' &&
+    Number.isFinite(data.amount) &&
+    data.amount > 0 &&
+    typeof data.category === 'string' &&
+    data.category.trim().length > 0 &&
+    isValidDate(data.date) &&
+    (data.note === undefined || typeof data.note === 'string')
+  );
 }
 
 export function validateTransaction(req, _res, next) {
-  const { type, amount, category, date } = req.body;
-  const error = new AppError('type, positive numeric amount, category and ISO date (YYYY-MM-DD) required', 400);
+  const data = req.body;
 
-  if (type !== 'income' && type !== 'expense') {
-    return next(error);
-  }
-
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
-    return next(error);
-  }
-
-  if (typeof category !== 'string' || !category.trim()) {
-    return next(error);
-  }
-
-  if (!isValidDate(date)) {
-    return next(error);
+  if (
+    !isObject(data) ||
+    Object.keys(data).some((field) => !transactionFields.includes(field)) ||
+    !isValidTransactionData(data)
+  ) {
+    return next(
+      new AppError(
+        'Provide type, positive numeric amount, category and ISO date (YYYY-MM-DD); note must be text',
+        400
+      )
+    );
   }
 
   next();
@@ -42,8 +66,7 @@ export function validateTransaction(req, _res, next) {
 export function validateRegister(req, _res, next) {
   const message = 'Valid name, email and password (8 to 72 characters) are required';
 
-  // no body at all, or something that isn't an object
-  if (!req.body || typeof req.body !== 'object') {
+  if (!isObject(req.body)) {
     return next(new AppError(message, 400));
   }
 
@@ -61,7 +84,7 @@ export function validateRegister(req, _res, next) {
     return next(new AppError(message, 400));
   }
 
-  // bcrypt only uses the first 72 bytes, anything after that would be ignored
+  // bcrypt ignores bytes beyond the first 72; reject ambiguous passwords.
   if (Buffer.byteLength(password) > 72) {
     return next(new AppError(message, 400));
   }

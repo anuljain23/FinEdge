@@ -1,31 +1,68 @@
-# Backend
+# FinEdge backend
 
-Node.js 22 and Express 5, MVC layers. Run `npm install` once to generate the missing lockfile, then `npm run dev` and `npm run test:coverage`. Commit the lockfile; subsequent installs should use `npm ci`. Copy `.env.example` to `.env` before running. Test files use isolated temporary JSON directories and never touch development records.
+Node.js 22 and Express 5 with MVC controllers, reusable services, JWT login,
+JSON-file persistence, and isolated automated tests.
 
-See [shared API contract](../docs/API_CONTRACT.md) and [team plan](../docs/TEAM_PLAN.md). This starter is not an authenticated multi-user service.
+## Getting started
 
-## Analytics & Reporting
+1. Run `npm ci` from the `backend/` directory.
+2. Copy `.env.example` to `.env` and set a strong `JWT_SECRET`.
+3. Run `npm run dev` to start the API.
+4. Run `npm test` and `npm run test:coverage` to verify changes.
 
-All report endpoints and `GET /transactions` accept the same optional filters: `type` (`income`/`expense`), `category` (not case-sensitive), `month` (`YYYY-MM`), and `from`/`to` (`YYYY-MM-DD`, inclusive). An invalid filter returns `400`.
+Files in `src/data/` are development-only JSON records. The file store is
+appropriate for the assignment, not a multi-process production deployment.
 
-| Route | Returns |
-|---|---|
-| `GET /summary` | `income`, `expenses`, `balance`, `savingsRate` (% of income kept), `transactionCount`, the applied `filters`, `categoryBreakdown` and `monthlyTrends` |
-| `GET /summary/categories` | Totals per category and type, largest first. `share` is the category's % of all income or all expenses |
-| `GET /summary/trends` | Per month, in date order: income, expenses, balance, savings rate, count, and `expenseChangePercent` compared with the previous month |
+## Authentication and transaction ownership
 
-Amounts are rounded to 2 decimals. The calculations are pure functions in `src/utils/analytics.js`. To try the endpoints, use the Postman collection described below.
+Register a user using `POST /users`, then log in using `POST /users/login`.
+Send the returned token with **every transaction and summary request**:
 
-## Postman collection
-
-[`postman/FinEdge.postman_collection.json`](postman/FinEdge.postman_collection.json) covers every endpoint, and each request has test assertions. Run the folders in order: Health, Users, Transactions, Analytics & Reporting, Cleanup. Requests pass IDs to each other through collection variables, and Cleanup deletes the transactions that the run created.
-
-The Analytics tests assert exact totals. Run the collection against an empty data directory, or the numbers will include your existing records.
-
-**Postman app:** Import the file. Set the `baseUrl` collection variable if your server does not run on port 3000. Then run the collection.
-
-**Postman CLI** (from `backend/`, with the server running):
-
-```sh
-postman collection run postman/FinEdge.postman_collection.json --env-var baseUrl=http://localhost:3000
+```http
+Authorization: Bearer <JWT>
 ```
+
+Only the authenticated user's transactions are returned or modified. The server
+derives `userId` from the verified token. It does not trust an ID provided by
+the client. Missing, expired or invalid tokens return HTTP 401. Accessing another
+user's transaction by ID returns HTTP 404, the same as an unknown transaction.
+
+Records created by older unauthenticated versions have no `userId`. These are
+intentionally invisible to every user to prevent leaking historical shared data.
+If existing development data matters, migrate it only after confirming ownership
+from a trusted external source; never assign all legacy data to one user.
+
+## Assigned routes
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/transactions` | Create an income or expense |
+| GET | `/transactions` | List only the signed-in user's transactions |
+| GET | `/transactions/:id` | Read an owned transaction |
+| PATCH | `/transactions/:id` | Update permitted fields on an owned transaction |
+| DELETE | `/transactions/:id` | Delete an owned transaction |
+| GET | `/summary` | Signed-in user's income, expenses, balance and reports |
+| GET | `/summary/categories` | Category totals for the signed-in user |
+| GET | `/summary/trends` | Monthly trends for the signed-in user |
+
+Create requests require `type` (`income` or `expense`), a positive finite numeric
+`amount`, nonempty `category`, and a real `date` in `YYYY-MM-DD` format.
+`note` is optional text. PATCH accepts a nonempty subset of these fields.
+Clients cannot change `id`, `userId`, or `createdAt`.
+
+List and report endpoints share optional filters: `type`, case-insensitive
+`category`, `month` (`YYYY-MM`), `from`, and `to` (inclusive ISO dates).
+Invalid filters and invalid request bodies return HTTP 400.
+
+The existing analytics helpers remain unchanged; every report first loads
+only the authenticated user's transactions.
+
+## Verification
+
+`tests/transactions.test.js` checks CRUD and validation;
+`tests/summary.test.js` checks filtered reports; and
+`tests/ownership.test.js` covers JWT enforcement, two-user isolation,
+foreign-ID access, ownership forgery, and legacy unowned data.
+
+A Postman collection is available in `postman/FinEdge.postman_collection.json`.
+Older collection requests may need the JWT header added before use.

@@ -1,14 +1,32 @@
 import * as service from '../services/transactionService.js';
-import { AppError } from '../utils/errors.js';
-export async function create(req, res) { res.status(201).json({ data: await service.createTransaction(req.body) }); }
-export async function list(req, res) { res.json({ data: await service.listTransactions(req.query) }); }
-export async function get(req, res) { res.json({ data: await service.getTransaction(req.params.id) }); }
-export async function patch(req, res) {
-  const allowed = ['type', 'amount', 'category', 'date', 'note'];
-  if (!Object.keys(req.body).length || Object.keys(req.body).some(key => !allowed.includes(key)))
-    throw new AppError('Provide valid fields to update', 400);
-  
-  // Reuse validation via a shared pure function in a future refinement; route applies it below.
-  res.json({ data: await service.patchTransaction(req.params.id, req.body) });
+
+// The user ID comes from the verified JWT, never from an untrusted request body.
+export async function create(req, res) {
+  const transaction = await service.createTransaction(req.user.id, req.body);
+  res.status(201).json({ data: transaction });
 }
-export async function remove(req, res) { await service.deleteTransaction(req.params.id); res.status(204).end(); }
+
+export async function list(req, res) {
+  const transactions = await service.listTransactions(req.user.id, req.query);
+  res.json({ data: transactions });
+}
+
+export async function get(req, res) {
+  const transaction = await service.getTransaction(req.user.id, req.params.id);
+  res.json({ data: transaction });
+}
+
+export async function patch(req, res) {
+  const transaction = await service.patchTransaction(
+    req.user.id,
+    req.params.id,
+    req.body
+  );
+
+  res.json({ data: transaction });
+}
+
+export async function remove(req, res) {
+  await service.deleteTransaction(req.user.id, req.params.id);
+  res.status(204).end();
+}
