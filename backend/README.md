@@ -66,3 +66,30 @@ foreign-ID access, ownership forgery, and legacy unowned data.
 
 A Postman collection is available in `postman/FinEdge.postman_collection.json`.
 Older collection requests may need the JWT header added before use.
+
+## Monthly budgets (mandatory Budget entity)
+
+Budget records are owned by the authenticated user and persisted in `data/budgets.json`.
+A user may have one budget per month. Each record stores `monthlyGoal` and
+`savingsTarget` as non-negative numeric amounts.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/budgets` | Create a monthly budget (201, or 409 for duplicates) |
+| GET | `/budgets` | List the authenticated user's budgets |
+| GET | `/budgets/:month` | Read a budget by YYYY-MM (404 if missing/foreign) |
+| PUT | `/budgets/:month` | Replace goal and savings target for an existing month |
+
+Example create or update body:
+```json
+{ "month": "2026-12", "monthlyGoal": 40000, "savingsTarget": 10000 }
+```
+All routes require `Authorization: Bearer <JWT>`. User IDs are never accepted
+from clients. Budget amounts are not automatically linked to transactions.
+
+## User preferences
+
+`GET /users/me` now returns `preferences.currency` (default `INR`).
+`PATCH /users/me/preferences` accepts `{ "currency": "USD" }` with
+an authenticated JWT. The currency must be exactly three uppercase letters.
+Existing users without stored preferences receive the default currency.

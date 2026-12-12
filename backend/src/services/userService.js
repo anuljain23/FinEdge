@@ -11,6 +11,7 @@ export function toPublicUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
+    preferences: { currency: user.preferences?.currency ?? 'INR' },
     createdAt: user.createdAt
   };
 }
@@ -32,6 +33,7 @@ export async function registerUser({ name, email, password }) {
       name: name.trim(),
       email: cleanEmail,
       passwordHash,
+      preferences: { currency: 'INR' },
       createdAt: new Date().toISOString()
     };
     users.push(user);
@@ -74,4 +76,18 @@ export async function loginUser({ email, password }) {
   });
 
   return { token, user: toPublicUser(user) };
+}
+
+// Update only the authenticated user's preferences inside the serialized write.
+export async function updateUserPreferences(userId, preferences) {
+  return userModel.update((users) => {
+    const user = users.find((item) => item.id === userId);
+
+    if (!user) {
+      throw new AppError('User not found', 404);
+    }
+
+    user.preferences = { currency: preferences.currency };
+    return toPublicUser(user);
+  });
 }
